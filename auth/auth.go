@@ -19,6 +19,7 @@ type TokenProducer struct {
 	Password   string
 	Registry   string
 	Repository string
+	Token      string
 }
 
 func (tp *TokenProducer) challenge() (string, error) {
@@ -49,10 +50,10 @@ func (tp *TokenProducer) challenge() (string, error) {
 	return "", nil
 }
 
-func (tp *TokenProducer) token(nextUrl string) (string, error) {
+func (tp *TokenProducer) token(nextUrl string) error {
 	req, err := http.NewRequest("GET", nextUrl, nil)
 	if err != nil {
-		return "", err
+		return err
 	}
 
 	req.SetBasicAuth(tp.Username, tp.Password)
@@ -65,39 +66,40 @@ func (tp *TokenProducer) token(nextUrl string) (string, error) {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("auth request failed with status %d", resp.StatusCode)
+		return fmt.Errorf("auth request failed with status %d", resp.StatusCode)
 	}
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return "", err
+		return err
 	}
 
 	var tokenData TokenResponse
 	if err := json.Unmarshal(body, &tokenData); err != nil {
-		return "", err
+		return err
 	}
 
-	return tokenData.Token, nil
+	tp.Token = tokenData.Token
+	return nil
 
 }
 
-func (tp *TokenProducer) GetToken() (string, error) {
+func (tp *TokenProducer) GetToken() error {
 
 	nextUrl, err := tp.challenge()
 	if err != nil {
-		return "", err
+		return err
 	}
 
-	token, err := tp.token(nextUrl)
+	err = tp.token(nextUrl)
 	if err != nil {
-		return "", err
+		return err
 	}
-	return token, nil
+	return nil
 
 }

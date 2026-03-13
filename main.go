@@ -8,36 +8,16 @@ import (
 	"net/url"
 
 	auth "oci-proxy/auth"
-
-	clg "github.com/docker/distribution/registry/client/auth/challenge"
 )
 
-func updateWWWAuthenticate(resp *http.Response) {
+func handleChallenge(tokenProducer *auth.TokenProducer, resp *http.Response) {
+	// Www-Authenticate: Bearer realm="https://quay.io/v2/auth",service="quay.io",scope="repository:rh-ee-mdanciu/test:pull"
+
 	authresp := resp.Header.Get("WWW-Authenticate")
 	if authresp != "" {
-		challenges := clg.ResponseChallenges(resp)
-
-		if len(challenges) == 0 {
-			return
-		}
-
-		challenge := challenges[0]
-		scheme := challenge.Scheme
-		realm := challenge.Parameters["realm"]
-		service := challenge.Parameters["service"]
-		scope := challenge.Parameters["scope"]
-
-		realmUrl, err := url.Parse(realm)
-		if err != nil {
-			return
-		}
-		realmUrl.Host = "localhost:8443"
-		realm = realmUrl.String()
-
-		wwwAuthenticate := fmt.Sprintf("%s realm=\"%s\",service=\"%s\",scope=\"%s\"", scheme, realm, service, scope)
-
-		resp.Header.Set("WWW-Authenticate", wwwAuthenticate)
+		resp.Header.Del("WWW-Authenticate")
 	}
+
 }
 
 func updateLocation(resp *http.Response) {
@@ -74,11 +54,7 @@ func handler() http.HandlerFunc {
 		Registry:   "quay.io",
 		Repository: "rh-ee-mdanciu/test",
 	}
-	token, err := tokenProducer.GetToken()
-	if err != nil {
-		log.Fatal(err)
-	}
-	fmt.Printf("Token %s\n", token)
+
 	target, err := url.Parse("https://quay.io")
 	if err != nil {
 		log.Fatal(err)
@@ -94,8 +70,15 @@ func handler() http.HandlerFunc {
 			fmt.Println("============ INCOMING REQUEST =============")
 
 			urlStr := r.URL.String()
+			if tokenProducer.Token == "" {
+				err := tokenProducer.GetToken()
+				if err != nil {
+					http.Error(w, err.Error(), http.StatusUnauthorized)
+					return
+				}
+			}
 
-			req.Header.Set("Authorization", "Bearer "+token)
+			req.Header.Set("Authorization", "Bearer "+tokenProducer.Token)
 
 			fmt.Printf("%s %s\n", req.Method, urlStr)
 			for key, values := range req.Header {
@@ -105,15 +88,13 @@ func handler() http.HandlerFunc {
 
 		}
 		proxy.ModifyResponse = func(resp *http.Response) error {
-			resp.Header.Set("Authorization", "Bearer "+token)
-			// Www-Authenticate: Bearer realm="https://quay.io/v2/auth",service="quay.io",scope="repository:rh-ee-mdanciu/test:pull"
-			updateWWWAuthenticate(resp)
+			handleChallenge(&tokenProducer, resp)
 
 			updateLocation(resp)
 
 			newToken := stripAuthorization(resp)
 			if newToken != nil {
-				token = *newToken
+				tokenProducer.Token = *newToken
 			}
 
 			fmt.Println("============ Response =============")
