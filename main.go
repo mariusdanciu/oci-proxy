@@ -50,7 +50,7 @@ func stripAuthorization(resp *http.Response) *string {
 func handler() http.HandlerFunc {
 	tokenProducer := auth.TokenProducer{
 		Username:   "rh-ee-mdanciu+test",
-		Password:   "QIKJQWMQQH57M2PQRW7WFC8067XZ76ZSK7IFYLW7MPZV21765IAJNH5MB46DWUTF",
+		Password:   "...",
 		Registry:   "quay.io",
 		Repository: "rh-ee-mdanciu/test",
 	}
